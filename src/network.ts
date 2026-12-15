@@ -13,6 +13,11 @@ import type {
 
 type ConnectionStatus = 'IDLE' | 'CONNECTING' | 'CONNECTED';
 
+interface Snapshot {
+  time: number;
+  positions: Map<string, Position>;
+}
+
 const PEER_ID_PREFIX = 'arena-shooter-room-';
 const ROOM_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const ROOM_CODE_LENGTH = 5;
@@ -23,6 +28,8 @@ const TICK_INTERVAL_MS = MILLISECONDS_PER_SECOND / TICKS_PER_SECOND;
 const CONNECTION_TIMEOUT_MS = 10000;
 const REJECTION_CLOSE_DELAY_MS = 500;
 const RECONNECT_DELAY_MS = 3000;
+const SNAPSHOT_INTERPOLATION_DELAY_MS = 100;
+const SNAPSHOT_HISTORY_MS = 1000;
 const PLAYER_NAME_MAX_LENGTH = 16;
 const FALLBACK_PLAYER_NAME = 'Giocatore';
 const PLAYER_COLORS: readonly string[] = ['#ff5252', '#448aff', '#69f0ae', '#ffd740', '#e040fb', '#ff9100'];
@@ -76,10 +83,12 @@ let localPlayerId: string | null = null;
 let roomCode = '';
 let hostConnection: DataConnection | null = null;
 let latestInput: PlayerInput | null = null;
+let lastSentButtons = '';
 let broadcastIntervalId: number | null = null;
 let inputIntervalId: number | null = null;
 let connectionTimeoutId: number | null = null;
 const hostConnections = new Map<string, DataConnection>();
+const snapshots: Snapshot[] = [];
 
 export function initNetwork(initialGameState: GameState, onGameStart: () => void): void {
   gameState = initialGameState;
@@ -98,7 +107,10 @@ export function sendPlayerInput(input: PlayerInput): void {
     applyPlayerInput(localPlayerId, input);
     return;
   }
-  latestInput = copyInput(input);
+  applyInterpolatedPositions();
+  const sentInput = copyInput(input);
+  latestInput = sentInput;
+  sendInputOnButtonChange(sentInput);
 }
 
 export function broadcastState(): void {
@@ -159,6 +171,10 @@ function copyInput(input: PlayerInput): PlayerInput {
   };
 }
 
+function buttonsKey(input: PlayerInput): string {
+  return `${input.up}${input.down}${input.left}${input.right}${input.isShooting}`;
+}
+
 function getPlayer(playerId: string): Player | null {
   return Object.hasOwn(gameState.players, playerId) ? gameState.players[playerId] : null;
 }
@@ -204,6 +220,8 @@ function resetSessionVariables(): void {
   hostConnections.clear();
   hostConnection = null;
   latestInput = null;
+  lastSentButtons = '';
+  snapshots.length = 0;
   localPlayerId = null;
   isHostSession = false;
   roomCode = '';
@@ -435,6 +453,7 @@ function handleClientConnectionClosed(clientPeer: Peer, message: string): void {
 
 function applyHostState(state: GameState): void {
   Object.assign(gameState, state);
+  recordSnapshot(state);
   if (gameState.phase === 'PLAYING') {
     startInputInterval();
     showMatchView();
@@ -443,9 +462,85 @@ function applyHostState(state: GameState): void {
   renderPlayerList();
 }
 
+function recordSnapshot(state: GameState): void {
+  const now = performance.now();
+  snapshots.push({ time: now, positions: collectPositions(state) });
+  trimSnapshots(now);
+}
+
+function collectPositions(state: GameState): Map<string, Position> {
+  const positions = new Map<string, Position>();
+  for (const player of Object.values(state.players)) {
+    positions.set(player.id, { x: player.x, y: player.y });
+  }
+  return positions;
+}
+
+function trimSnapshots(now: number): void {
+  const cutoff = now - SNAPSHOT_HISTORY_MS;
+  while (snapshots.length > 2 && snapshots[0].time < cutoff) snapshots.shift();
+}
+
+function applyInterpolatedPositions(): void {
+  const positions = getInterpolatedPositions();
+  if (positions === null) return;
+  for (const [id, position] of positions) {
+    if (id !== localPlayerId) moveRemotePlayer(id, position);
+  }
+}
+
+function getInterpolatedPositions(): Map<string, Position> | null {
+  if (snapshots.length === 0) return null;
+  const renderTime = performance.now() - SNAPSHOT_INTERPOLATION_DELAY_MS;
+  const first = snapshots[0];
+  const last = snapshots[snapshots.length - 1];
+  if (renderTime <= first.time) return first.positions;
+  if (renderTime >= last.time) return last.positions;
+  const index = findSnapshotIndex(renderTime);
+  return interpolateSnapshots(snapshots[index], snapshots[index + 1], renderTime);
+}
+
+function findSnapshotIndex(renderTime: number): number {
+  let index = snapshots.length - 2;
+  while (index > 0 && snapshots[index].time > renderTime) index -= 1;
+  return index;
+}
+
+function interpolateSnapshots(from: Snapshot, to: Snapshot, renderTime: number): Map<string, Position> {
+  const span = to.time - from.time;
+  const progress = span > 0 ? (renderTime - from.time) / span : 1;
+  const positions = new Map<string, Position>();
+  for (const [id, fromPosition] of from.positions) {
+    const toPosition = to.positions.get(id);
+    positions.set(id, toPosition ? lerpPosition(fromPosition, toPosition, progress) : fromPosition);
+  }
+  return positions;
+}
+
+function lerpPosition(from: Position, to: Position, progress: number): Position {
+  return {
+    x: from.x + (to.x - from.x) * progress,
+    y: from.y + (to.y - from.y) * progress,
+  };
+}
+
+function moveRemotePlayer(playerId: string, position: Position): void {
+  const player = getPlayer(playerId);
+  if (!player) return;
+  player.x = position.x;
+  player.y = position.y;
+}
+
 function startInputInterval(): void {
   if (inputIntervalId !== null) return;
   inputIntervalId = window.setInterval(sendLatestInput, TICK_INTERVAL_MS);
+}
+
+function sendInputOnButtonChange(input: PlayerInput): void {
+  const buttons = buttonsKey(input);
+  if (buttons === lastSentButtons) return;
+  lastSentButtons = buttons;
+  sendLatestInput();
 }
 
 function sendLatestInput(): void {
