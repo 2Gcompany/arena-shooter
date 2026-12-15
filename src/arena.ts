@@ -1,5 +1,5 @@
 import { ARENA_HEIGHT, ARENA_WIDTH, PLAYER_RADIUS } from './types';
-import type { GameState, Player, PlayerInput, Position } from './types';
+import type { GameState, Obstacle, Player, PlayerInput, Position } from './types';
 
 const PLAYER_SPEED_PIXELS_PER_SECOND = 300;
 const GRID_SPACING = 80;
@@ -9,10 +9,33 @@ const BACKGROUND_COLOR = '#14161c';
 const GRID_COLOR = '#222631';
 const BORDER_COLOR = '#4a5166';
 const OBSTACLE_COLOR = '#5b6377';
+const FIRST_OBSTACLE_X = 400;
+const SECOND_OBSTACLE_X = 760;
+const UPPER_OBSTACLE_Y = 260;
+const LOWER_OBSTACLE_Y = 420;
+const OBSTACLE_WIDTH = 120;
+const OBSTACLE_HEIGHT = 80;
 
 export function initArena(gameState: GameState): void {
-  gameState.obstacles = [];
+  gameState.obstacles = createObstacles();
   gameState.powerUps = [];
+}
+
+function createObstacles(): Obstacle[] {
+  return [
+    createObstacle('obstacle-upper-left', FIRST_OBSTACLE_X, UPPER_OBSTACLE_Y),
+    createObstacle('obstacle-upper-right', SECOND_OBSTACLE_X, UPPER_OBSTACLE_Y),
+    createObstacle('obstacle-lower-left', FIRST_OBSTACLE_X, LOWER_OBSTACLE_Y),
+    createObstacle('obstacle-lower-right', SECOND_OBSTACLE_X, LOWER_OBSTACLE_Y),
+  ];
+}
+
+function createObstacle(
+  id: string,
+  x: number,
+  y: number,
+): Obstacle {
+  return { id, x, y, width: OBSTACLE_WIDTH, height: OBSTACLE_HEIGHT };
 }
 
 export function updateArena(gameState: GameState, deltaSeconds: number): void {
