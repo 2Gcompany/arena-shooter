@@ -18,6 +18,9 @@
   --focus-outline-width: 3px;
   --focus-outline-offset: 2px;
   --swatch-size: 1rem;
+  --skin-picker-columns: 2;
+  --skin-image-size: 3.5rem;
+  --skin-preview-size: 2rem;
   --round-radius: 50%;
   --status-line-height: 1.5em;
   --lobby-max-width: 28rem;
@@ -159,6 +162,47 @@ input:disabled {
   height: var(--swatch-size);
   border-radius: var(--round-radius);
   background: var(--swatch-color);
+}
+
+.skin-picker {
+  display: grid;
+  grid-template-columns: repeat(var(--skin-picker-columns), minmax(0, 1fr));
+  gap: var(--space-small);
+}
+
+.skin-option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-small);
+  padding: var(--space-small);
+  background: var(--color-background);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.skin-option:has(input:checked) {
+  border-color: var(--color-accent);
+}
+
+.skin-option:has(input:disabled) {
+  color: var(--color-disabled-text);
+  cursor: not-allowed;
+}
+
+.skin-option input {
+  accent-color: var(--color-accent);
+}
+
+.skin-option img {
+  width: var(--skin-image-size);
+  height: var(--skin-image-size);
+}
+
+.skin-preview {
+  width: var(--skin-preview-size);
+  height: var(--skin-preview-size);
 }
 
 .status-line {

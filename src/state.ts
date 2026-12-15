@@ -10,6 +10,7 @@ export function createPlayer(id: string, name: string, color: string, position: 
     id,
     name,
     color,
+    skin: 'KNIGHT',
     x: position.x,
     y: position.y,
     health: PLAYER_MAX_HEALTH,

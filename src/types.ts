@@ -32,10 +32,13 @@ export interface PlayerInput {
 
 export type PowerUpType = 'SPEED' | 'SHIELD' | 'RAPID_FIRE';
 
+export type PlayerSkin = 'KNIGHT' | 'RANGER' | 'MAGE' | 'ROBOT';
+
 export interface Player {
   id: string;
   name: string;
   color: string;
+  skin: PlayerSkin;
   x: number;
   y: number;
   health: number;
@@ -88,7 +91,7 @@ export interface GameState {
 export type JoinRejectionReason = 'ROOM_FULL' | 'GAME_ALREADY_STARTED';
 
 export type NetworkMessage =
-  | { type: 'PLAYER_JOINED'; playerName: string }
+  | { type: 'PLAYER_JOINED'; playerName: string; skin: PlayerSkin }
   | { type: 'PLAYER_INPUT'; input: PlayerInput }
   | { type: 'STATE_SYNC'; state: GameState }
   | { type: 'GAME_START'; state: GameState }
