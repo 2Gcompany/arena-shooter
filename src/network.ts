@@ -1,5 +1,7 @@
 import { Peer } from 'peerjs';
 import type { DataConnection } from 'peerjs';
+import { DEFAULT_SKIN, SKIN_OPTIONS, getSkinImageUrl, isPlayerSkin } from './skins';
+import type { SkinOption } from './skins';
 import { createInitialGameState, createPlayer } from './state';
 import { MAX_PLAYERS, PLAYER_SPAWN_POINTS } from './types';
 import type {
@@ -8,6 +10,7 @@ import type {
   NetworkMessage,
   Player,
   PlayerInput,
+  PlayerSkin,
   Position,
 } from './types';
 
@@ -25,6 +28,7 @@ const REJECTION_CLOSE_DELAY_MS = 500;
 const RECONNECT_DELAY_MS = 3000;
 const PLAYER_NAME_MAX_LENGTH = 16;
 const FALLBACK_PLAYER_NAME = 'Giocatore';
+const SKIN_INPUT_NAME = 'playerSkin';
 const PLAYER_COLORS: readonly string[] = ['#ff5252', '#448aff', '#69f0ae', '#ffd740', '#e040fb', '#ff9100'];
 const BOOLEAN_INPUT_FIELDS: readonly string[] = ['up', 'down', 'left', 'right', 'isShooting'];
 const GAME_PHASES: readonly string[] = ['LOBBY', 'PLAYING'];
@@ -56,6 +60,7 @@ const STATUS_COPY_FAILED = 'Copia non riuscita. Seleziona il codice a mano.';
 
 const lobbyPanel = requireElement('lobbyPanel', HTMLElement);
 const playerNameInput = requireElement('playerNameInput', HTMLInputElement);
+const skinPicker = requireElement('skinPicker', HTMLElement);
 const createRoomButton = requireElement('createRoomButton', HTMLButtonElement);
 const roomCodeBox = requireElement('roomCodeBox', HTMLElement);
 const roomCodeText = requireElement('roomCodeText', HTMLElement);
@@ -80,11 +85,13 @@ let broadcastIntervalId: number | null = null;
 let inputIntervalId: number | null = null;
 let connectionTimeoutId: number | null = null;
 const hostConnections = new Map<string, DataConnection>();
+const skinInputs: HTMLInputElement[] = [];
 
 export function initNetwork(initialGameState: GameState, onGameStart: () => void): void {
   gameState = initialGameState;
   onMatchStart = onGameStart;
   playerNameInput.maxLength = PLAYER_NAME_MAX_LENGTH;
+  populateSkinPicker();
   createRoomButton.addEventListener('click', handleCreateRoom);
   joinRoomButton.addEventListener('click', handleJoinRoom);
   startGameButton.addEventListener('click', startMatch);
@@ -141,7 +148,9 @@ function isJoinRejectionReason(value: unknown): value is JoinRejectionReason {
 
 function isNetworkMessage(value: unknown): value is NetworkMessage {
   if (!isRecord(value)) return false;
-  if (value.type === 'PLAYER_JOINED') return typeof value.playerName === 'string';
+  if (value.type === 'PLAYER_JOINED') {
+    return typeof value.playerName === 'string' && isPlayerSkin(value.skin);
+  }
   if (value.type === 'PLAYER_INPUT') return isPlayerInput(value.input);
   if (value.type === 'STATE_SYNC' || value.type === 'GAME_START') return isGameState(value.state);
   if (value.type === 'JOIN_REJECTED') return isJoinRejectionReason(value.reason);
@@ -281,7 +290,7 @@ function handleHostPeerOpen(hostPeer: Peer, code: string): void {
   clearConnectionTimeout();
   localPlayerId = hostPeer.id;
   roomCode = code;
-  registerPlayer(hostPeer.id, playerNameInput.value);
+  registerPlayer(hostPeer.id, playerNameInput.value, getSelectedSkin());
   setConnectionStatus('CONNECTED');
   showRoomCode(code);
   renderPlayerList();
@@ -302,18 +311,18 @@ function handleIncomingConnection(hostPeer: Peer, connection: DataConnection): v
 
 function handleHostData(hostPeer: Peer, connection: DataConnection, data: unknown): void {
   if (hostPeer !== peer || !isNetworkMessage(data)) return;
-  if (data.type === 'PLAYER_JOINED') handlePlayerJoined(connection, data.playerName);
+  if (data.type === 'PLAYER_JOINED') handlePlayerJoined(connection, data.playerName, data.skin);
   if (data.type === 'PLAYER_INPUT') applyPlayerInput(connection.peer, data.input);
 }
 
-function handlePlayerJoined(connection: DataConnection, playerName: string): void {
+function handlePlayerJoined(connection: DataConnection, playerName: string, skin: PlayerSkin): void {
   if (getPlayer(connection.peer)) return;
   const rejection = findRejectionReason();
   if (rejection) {
     rejectConnection(connection, rejection);
     return;
   }
-  registerPlayer(connection.peer, playerName);
+  registerPlayer(connection.peer, playerName, skin);
   broadcastState();
   renderPlayerList();
 }
@@ -343,9 +352,11 @@ function handleHostConnectionClose(hostPeer: Peer, connection: DataConnection): 
   renderPlayerList();
 }
 
-function registerPlayer(playerId: string, typedName: string): void {
+function registerPlayer(playerId: string, typedName: string, skin: PlayerSkin): void {
   const name = sanitizePlayerName(typedName);
-  gameState.players[playerId] = createPlayer(playerId, name, findFreeColor(), findFreeSpawnPoint());
+  const player = createPlayer(playerId, name, findFreeColor(), findFreeSpawnPoint());
+  player.skin = skin;
+  gameState.players[playerId] = player;
 }
 
 function sanitizePlayerName(typedName: string): string {
@@ -424,7 +435,11 @@ function handleClientConnectionOpen(clientPeer: Peer, connection: DataConnection
   clearConnectionTimeout();
   setConnectionStatus('CONNECTED');
   setStatus(STATUS_JOINED_ROOM);
-  sendMessage(connection, { type: 'PLAYER_JOINED', playerName: playerNameInput.value });
+  sendMessage(connection, {
+    type: 'PLAYER_JOINED',
+    playerName: playerNameInput.value,
+    skin: getSelectedSkin(),
+  });
 }
 
 function handleClientData(clientPeer: Peer, data: unknown): void {
@@ -479,7 +494,37 @@ function refreshLobbyControls(): void {
   joinRoomButton.disabled = !isIdle;
   playerNameInput.disabled = !isIdle;
   roomCodeInput.disabled = !isIdle;
+  for (const input of skinInputs) input.disabled = !isIdle;
   startGameButton.hidden = !isHost() || gameState.phase !== 'LOBBY';
+}
+
+function populateSkinPicker(): void {
+  skinPicker.replaceChildren(...SKIN_OPTIONS.map(createSkinOption));
+}
+
+function createSkinOption(option: SkinOption): HTMLLabelElement {
+  const label = document.createElement('label');
+  const input = document.createElement('input');
+  const image = document.createElement('img');
+  const text = document.createElement('span');
+  input.type = 'radio';
+  input.name = SKIN_INPUT_NAME;
+  input.value = option.id;
+  input.checked = option.id === DEFAULT_SKIN;
+  image.src = getSkinImageUrl(option.id);
+  image.alt = '';
+  text.textContent = option.label;
+  label.className = 'skin-option';
+  label.append(input, image, text);
+  skinInputs.push(input);
+  return label;
+}
+
+function getSelectedSkin(): PlayerSkin {
+  const selectedInput = skinInputs.find((input) => input.checked);
+  if (selectedInput === undefined) return DEFAULT_SKIN;
+  if (isPlayerSkin(selectedInput.value)) return selectedInput.value;
+  return DEFAULT_SKIN;
 }
 
 function showRoomCode(code: string): void {
@@ -508,12 +553,13 @@ function renderPlayerList(): void {
 
 function createPlayerListItem(player: Player): HTMLLIElement {
   const item = document.createElement('li');
-  const swatch = document.createElement('span');
+  const skin = document.createElement('img');
   const name = document.createElement('span');
-  swatch.className = 'swatch';
-  swatch.style.setProperty('--swatch-color', player.color);
+  skin.className = 'skin-preview';
+  skin.src = getSkinImageUrl(player.skin);
+  skin.alt = '';
   name.textContent = player.name;
-  item.append(swatch, name);
+  item.append(skin, name);
   return item;
 }
 

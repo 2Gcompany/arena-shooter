@@ -1,3 +1,4 @@
+import { getSkinImage } from './skins';
 import {
   ARENA_HEIGHT,
   ARENA_WIDTH,
@@ -262,10 +263,20 @@ function resetPlayerForRound(player: Player, index: number): void {
 }
 
 function drawPlayerBody(context: CanvasRenderingContext2D, player: Player): void {
+  const skinImage = getSkinImage(player.skin);
+  if (skinImage !== null && skinImage.complete && skinImage.naturalWidth > 0) {
+    drawPlayerSkin(context, player, skinImage);
+    return;
+  }
   context.fillStyle = player.color;
   context.beginPath();
   context.arc(player.x, player.y, PLAYER_RADIUS, 0, FULL_CIRCLE_RADIANS);
   context.fill();
+}
+
+function drawPlayerSkin(context: CanvasRenderingContext2D, player: Player, skinImage: HTMLImageElement): void {
+  const skinSize = PLAYER_RADIUS * 2;
+  context.drawImage(skinImage, player.x - PLAYER_RADIUS, player.y - PLAYER_RADIUS, skinSize, skinSize);
 }
 
 function drawShieldRing(context: CanvasRenderingContext2D, player: Player): void {
