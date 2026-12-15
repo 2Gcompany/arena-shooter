@@ -1,20 +1,21 @@
 # Arena Shooter
 
 Gioco sparatutto 2D con visuale dall'alto, multigiocatore nel browser. Stack: Vite, TypeScript, Canvas HTML5, PeerJS.
-Tre coppie lavorano in parallelo su tre rami. Ogni coppia cambia solo i propri file.
+Due coppie lavorano in parallelo su due rami. Ogni coppia cambia solo i propri file.
+La rete e la lobby sono complete e stanno già su `main`.
 
 ## Coppie, rami e file
 
-| Coppia | Compito | Ramo | File modificabili |
-| --- | --- | --- | --- |
-| 1 | Rete e lobby | `feat/network` | `src/network.ts`, `index.html`, `src/style.css` |
-| 2 | Arena | `feat/arena` | `src/arena.ts` |
-| 3 | Combattimento | `feat/combat` | `src/combat.ts` |
+| Coppia | Ramo | File modificabili |
+| --- | --- | --- |
+| Arena | `feat/arena` | `src/arena.ts` |
+| Combattimento | `feat/combat` | `src/combat.ts` |
 
 File bloccati per tutti:
 
 - `src/types.ts` è il contratto. Non modificarlo.
 - `src/main.ts` collega i moduli. Non modificarlo.
+- `src/network.ts`, `index.html` e `src/style.css` sono la rete e la lobby. Non modificarli.
 - `src/input.ts` e `src/state.ts` sono usati da `src/main.ts` e dal sandbox. Non modificarli.
 - `sandbox.html` e `src/sandbox.ts` sono il sandbox. Non modificarli.
 - `package.json` cambia solo con l'accordo di tutte le coppie.
