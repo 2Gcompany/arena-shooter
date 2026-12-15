@@ -1,5 +1,5 @@
 import { ARENA_HEIGHT, ARENA_WIDTH } from './types';
-import type { Player, PlayerInput, Position } from './types';
+import type { Player, PlayerInput, Position, WeaponId } from './types';
 
 type Direction = 'up' | 'down' | 'left' | 'right';
 
@@ -16,7 +16,14 @@ const DIRECTION_BY_KEY_CODE: Record<string, Direction> = {
   ArrowRight: 'right',
 };
 
-const localInput: PlayerInput = { up: false, down: false, left: false, right: false, isShooting: false, aimAngle: 0 };
+const WEAPON_BY_KEY: Record<string, WeaponId> = {
+  Digit1: 'PISTOL',
+  Digit2: 'RIFLE',
+  Digit3: 'SHOTGUN',
+  Digit4: 'PLASMA',
+};
+
+const localInput: PlayerInput = { up: false, down: false, left: false, right: false, isShooting: false, aimAngle: 0, weapon: 'PISTOL' };
 const mousePosition: Position = { x: 0, y: 0 };
 
 export function bindInputEvents(
@@ -43,7 +50,16 @@ function getDirection(keyCode: string): Direction | null {
   return Object.hasOwn(DIRECTION_BY_KEY_CODE, keyCode) ? DIRECTION_BY_KEY_CODE[keyCode] : null;
 }
 
+function getWeapon(keyCode: string): WeaponId | null {
+  return Object.hasOwn(WEAPON_BY_KEY, keyCode) ? WEAPON_BY_KEY[keyCode] : null;
+}
+
 function handleKey(event: KeyboardEvent, isPressed: boolean, isMatchActive: () => boolean): void {
+  const weapon = getWeapon(event.code);
+  if (weapon && isPressed && isMatchActive()) {
+    localInput.weapon = weapon;
+    return;
+  }
   const direction = getDirection(event.code);
   if (!direction) return;
   const isActive = isMatchActive();

@@ -149,6 +149,10 @@ function isNetworkMessage(value: unknown): value is NetworkMessage {
 }
 
 function copyInput(input: PlayerInput): PlayerInput {
+  const weapon =
+    input.weapon === 'RIFLE' || input.weapon === 'SHOTGUN' || input.weapon === 'PLASMA'
+      ? input.weapon
+      : 'PISTOL';
   return {
     up: input.up,
     down: input.down,
@@ -156,6 +160,7 @@ function copyInput(input: PlayerInput): PlayerInput {
     right: input.right,
     isShooting: input.isShooting,
     aimAngle: input.aimAngle,
+    weapon,
   };
 }
 

@@ -5,7 +5,17 @@ import {
   PLAYER_RADIUS,
   PLAYER_SPAWN_POINTS,
 } from './types';
-import type { Bullet, GameState, Obstacle, Player } from './types';
+import type { Bullet, GameState, Obstacle, Player, WeaponId } from './types';
+
+interface WeaponConfig {
+  bulletSpeed: number;
+  bulletDamage: number;
+  shootCooldownSeconds: number;
+  bulletRadius: number;
+  bulletLength: number;
+  bulletWidth: number;
+  bulletColor: string;
+}
 
 const AIM_LINE_LENGTH = PLAYER_RADIUS + 16;
 const AIM_LINE_WIDTH = 3;
@@ -13,21 +23,21 @@ const NAME_OFFSET_Y = PLAYER_RADIUS + 8;
 const NAME_FONT = '14px sans-serif';
 const NAME_COLOR = '#ffffff';
 const AIM_LINE_COLOR = '#ffffff';
-const BULLET_COLOR = '#ffe57f';
 const SHIELD_RING_COLOR = '#40c4ff';
 const SHIELD_RING_OFFSET = 6;
 const SHIELD_RING_WIDTH = 3;
-const BULLET_RADIUS = 5;
-const BULLET_DAMAGE = 20;
-const BULLET_SPEED_PIXELS_PER_SECOND = 520;
-const BASE_SHOOT_COOLDOWN_SECONDS = 0.4;
-const RAPID_FIRE_COOLDOWN_SECONDS = 0.16;
+const RAPID_FIRE_COOLDOWN_SECONDS = 0.12;
 const SHIELD_DAMAGE_MULTIPLIER = 0.5;
 const FULL_DAMAGE_MULTIPLIER = 1;
 const RESPAWN_SECONDS = 3;
 const FULL_CIRCLE_RADIANS = Math.PI * 2;
-const BULLET_LENGTH = 16;
-const BULLET_WIDTH = 4;
+
+const WEAPON_CONFIGS: Record<WeaponId, WeaponConfig> = {
+  PISTOL: { bulletSpeed: 700, bulletDamage: 15, shootCooldownSeconds: 0.35, bulletRadius: 4, bulletLength: 14, bulletWidth: 4, bulletColor: '#ffe57f' },
+  RIFLE: { bulletSpeed: 1100, bulletDamage: 12, shootCooldownSeconds: 0.14, bulletRadius: 3, bulletLength: 20, bulletWidth: 3, bulletColor: '#7CFC98' },
+  SHOTGUN: { bulletSpeed: 520, bulletDamage: 35, shootCooldownSeconds: 0.7, bulletRadius: 6, bulletLength: 10, bulletWidth: 7, bulletColor: '#ffb74d' },
+  PLASMA: { bulletSpeed: 650, bulletDamage: 24, shootCooldownSeconds: 0.45, bulletRadius: 5, bulletLength: 16, bulletWidth: 6, bulletColor: '#80deea' },
+};
 
 let nextBulletId = 0;
 let nextSpawnIndex = 0;
@@ -58,6 +68,10 @@ export function renderCombat(context: CanvasRenderingContext2D, gameState: GameS
   }
 }
 
+function getWeaponConfig(weaponId: WeaponId): WeaponConfig {
+  return WEAPON_CONFIGS[weaponId];
+}
+
 function updatePlayer(gameState: GameState, player: Player, deltaSeconds: number): void {
   player.shootCooldownSeconds = Math.max(player.shootCooldownSeconds - deltaSeconds, 0);
   if (player.health <= 0) {
@@ -72,27 +86,33 @@ function canShoot(player: Player): boolean {
 }
 
 function getShootCooldownSeconds(player: Player): number {
-  if (player.activePowerUp === 'RAPID_FIRE') return RAPID_FIRE_COOLDOWN_SECONDS;
-  return BASE_SHOOT_COOLDOWN_SECONDS;
+  const weaponCooldown = getWeaponConfig(player.input.weapon).shootCooldownSeconds;
+  if (player.activePowerUp === 'RAPID_FIRE') return Math.min(weaponCooldown, RAPID_FIRE_COOLDOWN_SECONDS);
+  return weaponCooldown;
 }
 
 function fireBullet(gameState: GameState, player: Player): void {
-  const angle = player.input.aimAngle;
-  const directionX = Math.cos(angle);
-  const directionY = Math.sin(angle);
-  const spawnDistance = PLAYER_RADIUS + BULLET_RADIUS;
-  gameState.bullets.push({
+  const config = getWeaponConfig(player.input.weapon);
+  gameState.bullets.push(createBullet(player, config));
+  nextBulletId += 1;
+  player.shootCooldownSeconds = getShootCooldownSeconds(player);
+}
+
+function createBullet(player: Player, config: WeaponConfig): Bullet {
+  const directionX = Math.cos(player.input.aimAngle);
+  const directionY = Math.sin(player.input.aimAngle);
+  const spawnDistance = PLAYER_RADIUS + config.bulletRadius;
+  return {
     id: `bullet-${nextBulletId}`,
     ownerId: player.id,
     x: player.x + directionX * spawnDistance,
     y: player.y + directionY * spawnDistance,
-    velocityX: directionX * BULLET_SPEED_PIXELS_PER_SECOND,
-    velocityY: directionY * BULLET_SPEED_PIXELS_PER_SECOND,
-    radius: BULLET_RADIUS,
-    damage: BULLET_DAMAGE,
-  });
-  nextBulletId += 1;
-  player.shootCooldownSeconds = getShootCooldownSeconds(player);
+    velocityX: directionX * config.bulletSpeed,
+    velocityY: directionY * config.bulletSpeed,
+    radius: config.bulletRadius,
+    damage: config.bulletDamage,
+    weapon: player.input.weapon,
+  };
 }
 
 function updateRespawn(player: Player, deltaSeconds: number): void {
@@ -218,11 +238,12 @@ function drawPlayerName(context: CanvasRenderingContext2D, player: Player): void
 }
 
 function drawBullet(context: CanvasRenderingContext2D, bullet: Bullet): void {
+  const config = getWeaponConfig(bullet.weapon);
   const angle = Math.atan2(bullet.velocityY, bullet.velocityX);
   context.save();
   context.translate(bullet.x, bullet.y);
   context.rotate(angle);
-  context.fillStyle = BULLET_COLOR;
-  context.fillRect(-BULLET_LENGTH / 2, -BULLET_WIDTH / 2, BULLET_LENGTH, BULLET_WIDTH);
+  context.fillStyle = config.bulletColor;
+  context.fillRect(-config.bulletLength / 2, -config.bulletWidth / 2, config.bulletLength, config.bulletWidth);
   context.restore();
 }
