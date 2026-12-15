@@ -18,6 +18,8 @@ export const PLAYER_SPAWN_POINTS: readonly Position[] = [
   { x: 1120, y: 560 },
 ];
 
+export type WeaponId = 'PISTOL' | 'RIFLE' | 'SHOTGUN' | 'PLASMA' | 'SNIPER';
+
 export interface PlayerInput {
   up: boolean;
   down: boolean;
@@ -25,14 +27,18 @@ export interface PlayerInput {
   right: boolean;
   isShooting: boolean;
   aimAngle: number;
+  weapon: WeaponId;
 }
 
 export type PowerUpType = 'SPEED' | 'SHIELD' | 'RAPID_FIRE';
+
+export type PlayerSkin = 'KNIGHT' | 'RANGER' | 'MAGE' | 'ROBOT';
 
 export interface Player {
   id: string;
   name: string;
   color: string;
+  skin: PlayerSkin;
   x: number;
   y: number;
   health: number;
@@ -61,6 +67,7 @@ export interface Bullet {
   velocityY: number;
   radius: number;
   damage: number;
+  weapon: WeaponId;
 }
 
 export interface PowerUp {
@@ -84,7 +91,7 @@ export interface GameState {
 export type JoinRejectionReason = 'ROOM_FULL' | 'GAME_ALREADY_STARTED';
 
 export type NetworkMessage =
-  | { type: 'PLAYER_JOINED'; playerName: string }
+  | { type: 'PLAYER_JOINED'; playerName: string; skin: PlayerSkin }
   | { type: 'PLAYER_INPUT'; input: PlayerInput }
   | { type: 'STATE_SYNC'; state: GameState }
   | { type: 'GAME_START'; state: GameState }
