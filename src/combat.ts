@@ -31,6 +31,21 @@ const SHIELD_DAMAGE_MULTIPLIER = 0.5;
 const FULL_DAMAGE_MULTIPLIER = 1;
 const RESPAWN_SECONDS = 3;
 const FULL_CIRCLE_RADIANS = Math.PI * 2;
+const WIN_SCORE = 2;
+const ROUND_PAUSE_SECONDS = 2;
+const WINNER_FONT = '48px sans-serif';
+const WINNER_COLOR = '#ffffff';
+const WINNER_TEXT_Y = 360;
+const HEALTH_BAR_WIDTH = PLAYER_RADIUS * 2;
+const HEALTH_BAR_HEIGHT = 5;
+const HEALTH_BAR_OFFSET_Y = 48;
+const HEALTH_BAR_BACKGROUND = '#555555';
+const HEALTH_BAR_FILL = '#4caf50';
+const SCOREBOARD_X = 12;
+const SCOREBOARD_Y = 24;
+const SCOREBOARD_LINE_HEIGHT = 20;
+const SCOREBOARD_FONT = '16px sans-serif';
+const SCOREBOARD_COLOR = '#ffffff';
 
 const WEAPON_CONFIGS: Record<WeaponId, WeaponConfig> = {
   PISTOL: { bulletSpeed: 700, bulletDamage: 15, shootCooldownSeconds: 0.35, bulletRadius: 4, bulletLength: 14, bulletWidth: 4, bulletColor: '#ffe57f' },
@@ -41,14 +56,21 @@ const WEAPON_CONFIGS: Record<WeaponId, WeaponConfig> = {
 
 let nextBulletId = 0;
 let nextSpawnIndex = 0;
+let roundPauseRemainingSeconds = 0;
 
 export function initCombat(gameState: GameState): void {
   gameState.bullets = [];
   nextBulletId = 0;
   nextSpawnIndex = 0;
+  roundPauseRemainingSeconds = 0;
 }
 
 export function updateCombat(gameState: GameState, deltaSeconds: number): void {
+  const winner = getWinner(gameState);
+  if (winner) {
+    updateRoundPause(gameState, deltaSeconds);
+    return;
+  }
   for (const player of Object.values(gameState.players)) {
     updatePlayer(gameState, player, deltaSeconds);
   }
@@ -62,14 +84,18 @@ export function renderCombat(context: CanvasRenderingContext2D, gameState: GameS
     drawShieldRing(context, player);
     drawAimLine(context, player);
     drawPlayerName(context, player);
+    drawHealthBar(context, player);
   }
   for (const bullet of gameState.bullets) {
     drawBullet(context, bullet);
   }
+  drawScoreboard(context, gameState);
+  drawWinner(context, gameState);
 }
 
 function getWeaponConfig(weaponId: WeaponId): WeaponConfig {
-  return WEAPON_CONFIGS[weaponId];
+  if (weaponId in WEAPON_CONFIGS) return WEAPON_CONFIGS[weaponId];
+  return WEAPON_CONFIGS.PISTOL;
 }
 
 function updatePlayer(gameState: GameState, player: Player, deltaSeconds: number): void {
@@ -204,6 +230,37 @@ function getDamageMultiplier(target: Player): number {
   return FULL_DAMAGE_MULTIPLIER;
 }
 
+function getWinner(gameState: GameState): Player | null {
+  for (const player of Object.values(gameState.players)) {
+    if (player.score >= WIN_SCORE) return player;
+  }
+  return null;
+}
+
+function updateRoundPause(gameState: GameState, deltaSeconds: number): void {
+  if (roundPauseRemainingSeconds <= 0) roundPauseRemainingSeconds = ROUND_PAUSE_SECONDS;
+  roundPauseRemainingSeconds = Math.max(0, roundPauseRemainingSeconds - deltaSeconds);
+  if (roundPauseRemainingSeconds === 0) startNewRound(gameState);
+}
+
+function startNewRound(gameState: GameState): void {
+  gameState.bullets = [];
+  const players = Object.values(gameState.players);
+  for (let index = 0; index < players.length; index += 1) {
+    resetPlayerForRound(players[index], index);
+  }
+}
+
+function resetPlayerForRound(player: Player, index: number): void {
+  const spawnPoint = PLAYER_SPAWN_POINTS[index % PLAYER_SPAWN_POINTS.length];
+  player.x = spawnPoint.x;
+  player.y = spawnPoint.y;
+  player.health = PLAYER_MAX_HEALTH;
+  player.score = 0;
+  player.respawnSeconds = 0;
+  player.shootCooldownSeconds = 0;
+}
+
 function drawPlayerBody(context: CanvasRenderingContext2D, player: Player): void {
   context.fillStyle = player.color;
   context.beginPath();
@@ -235,6 +292,41 @@ function drawPlayerName(context: CanvasRenderingContext2D, player: Player): void
   context.font = NAME_FONT;
   context.textAlign = 'center';
   context.fillText(player.name, player.x, player.y - NAME_OFFSET_Y);
+}
+
+function drawHealthBar(context: CanvasRenderingContext2D, player: Player): void {
+  const barX = player.x - HEALTH_BAR_WIDTH / 2;
+  const barY = player.y - HEALTH_BAR_OFFSET_Y;
+  context.fillStyle = HEALTH_BAR_BACKGROUND;
+  context.fillRect(barX, barY, HEALTH_BAR_WIDTH, HEALTH_BAR_HEIGHT);
+  const ratio = Math.max(0, player.health) / PLAYER_MAX_HEALTH;
+  context.fillStyle = HEALTH_BAR_FILL;
+  context.fillRect(barX, barY, HEALTH_BAR_WIDTH * ratio, HEALTH_BAR_HEIGHT);
+}
+
+function drawScoreboard(context: CanvasRenderingContext2D, gameState: GameState): void {
+  const players = Object.values(gameState.players).slice();
+  players.sort((a, b) => b.score - a.score);
+  context.fillStyle = SCOREBOARD_COLOR;
+  context.font = SCOREBOARD_FONT;
+  context.textAlign = 'left';
+  for (let index = 0; index < players.length; index += 1) {
+    drawScoreLine(context, players[index], index);
+  }
+}
+
+function drawScoreLine(context: CanvasRenderingContext2D, player: Player, index: number): void {
+  const y = SCOREBOARD_Y + index * SCOREBOARD_LINE_HEIGHT;
+  context.fillText(player.name + ': ' + String(player.score), SCOREBOARD_X, y);
+}
+
+function drawWinner(context: CanvasRenderingContext2D, gameState: GameState): void {
+  const winner = getWinner(gameState);
+  if (!winner) return;
+  context.fillStyle = WINNER_COLOR;
+  context.font = WINNER_FONT;
+  context.textAlign = 'center';
+  context.fillText('Vince ' + winner.name, ARENA_WIDTH / 2, WINNER_TEXT_Y);
 }
 
 function drawBullet(context: CanvasRenderingContext2D, bullet: Bullet): void {
