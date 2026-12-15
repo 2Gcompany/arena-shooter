@@ -150,7 +150,10 @@ function isNetworkMessage(value: unknown): value is NetworkMessage {
 
 function copyInput(input: PlayerInput): PlayerInput {
   const weapon =
-    input.weapon === 'RIFLE' || input.weapon === 'SHOTGUN' || input.weapon === 'PLASMA'
+    input.weapon === 'RIFLE' ||
+    input.weapon === 'SHOTGUN' ||
+    input.weapon === 'PLASMA' ||
+    input.weapon === 'SNIPER'
       ? input.weapon
       : 'PISTOL';
   return {

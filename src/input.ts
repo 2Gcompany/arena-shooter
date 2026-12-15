@@ -21,6 +21,7 @@ const WEAPON_BY_KEY: Record<string, WeaponId> = {
   Digit2: 'RIFLE',
   Digit3: 'SHOTGUN',
   Digit4: 'PLASMA',
+  Digit5: 'SNIPER',
 };
 
 const localInput: PlayerInput = { up: false, down: false, left: false, right: false, isShooting: false, aimAngle: 0, weapon: 'PISTOL' };

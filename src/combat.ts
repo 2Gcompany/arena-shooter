@@ -52,6 +52,7 @@ const WEAPON_CONFIGS: Record<WeaponId, WeaponConfig> = {
   RIFLE: { bulletSpeed: 1100, bulletDamage: 12, shootCooldownSeconds: 0.14, bulletRadius: 3, bulletLength: 20, bulletWidth: 3, bulletColor: '#7CFC98' },
   SHOTGUN: { bulletSpeed: 520, bulletDamage: 35, shootCooldownSeconds: 0.7, bulletRadius: 6, bulletLength: 10, bulletWidth: 7, bulletColor: '#ffb74d' },
   PLASMA: { bulletSpeed: 650, bulletDamage: 24, shootCooldownSeconds: 0.45, bulletRadius: 5, bulletLength: 16, bulletWidth: 6, bulletColor: '#80deea' },
+  SNIPER: { bulletSpeed: 1500, bulletDamage: 60, shootCooldownSeconds: 1.0, bulletRadius: 3, bulletLength: 24, bulletWidth: 3, bulletColor: '#ff8a80' },
 };
 
 let nextBulletId = 0;

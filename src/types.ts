@@ -18,7 +18,7 @@ export const PLAYER_SPAWN_POINTS: readonly Position[] = [
   { x: 1120, y: 560 },
 ];
 
-export type WeaponId = 'PISTOL' | 'RIFLE' | 'SHOTGUN' | 'PLASMA';
+export type WeaponId = 'PISTOL' | 'RIFLE' | 'SHOTGUN' | 'PLASMA' | 'SNIPER';
 
 export interface PlayerInput {
   up: boolean;
