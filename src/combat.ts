@@ -1,5 +1,11 @@
-import { ARENA_HEIGHT, ARENA_WIDTH, PLAYER_MAX_HEALTH, PLAYER_RADIUS, PLAYER_SPAWN_POINTS } from './types';
-import type { Bullet, GameState, Player } from './types';
+import {
+  ARENA_HEIGHT,
+  ARENA_WIDTH,
+  PLAYER_MAX_HEALTH,
+  PLAYER_RADIUS,
+  PLAYER_SPAWN_POINTS,
+} from './types';
+import type { Bullet, GameState, Obstacle, Player } from './types';
 
 const AIM_LINE_LENGTH = PLAYER_RADIUS + 16;
 const AIM_LINE_WIDTH = 3;
@@ -7,19 +13,26 @@ const NAME_OFFSET_Y = PLAYER_RADIUS + 8;
 const NAME_FONT = '14px sans-serif';
 const NAME_COLOR = '#ffffff';
 const AIM_LINE_COLOR = '#ffffff';
-const FULL_CIRCLE_RADIANS = Math.PI * 2;
-const BULLET_SPEED = 700;
-const BULLET_RADIUS = 4;
+const BULLET_COLOR = '#ffe57f';
+const SHIELD_RING_COLOR = '#40c4ff';
+const SHIELD_RING_OFFSET = 6;
+const SHIELD_RING_WIDTH = 3;
+const BULLET_RADIUS = 5;
 const BULLET_DAMAGE = 20;
-const SHOOT_COOLDOWN_SECONDS = 0.2;
-const RESPAWN_SECONDS = 2;
+const BULLET_SPEED_PIXELS_PER_SECOND = 520;
+const BASE_SHOOT_COOLDOWN_SECONDS = 0.4;
+const RAPID_FIRE_COOLDOWN_SECONDS = 0.16;
+const SHIELD_DAMAGE_MULTIPLIER = 0.5;
+const FULL_DAMAGE_MULTIPLIER = 1;
+const RESPAWN_SECONDS = 3;
+const FULL_CIRCLE_RADIANS = Math.PI * 2;
+const BULLET_LENGTH = 16;
+const BULLET_WIDTH = 4;
 const WIN_SCORE = 2;
 const ROUND_PAUSE_SECONDS = 2;
-const BULLET_COLOR = '#fff176';
 const WINNER_FONT = '48px sans-serif';
 const WINNER_COLOR = '#ffffff';
 const WINNER_TEXT_Y = 360;
-const BULLET_ID_PREFIX = 'bullet-';
 const HEALTH_BAR_WIDTH = PLAYER_RADIUS * 2;
 const HEALTH_BAR_HEIGHT = 5;
 const HEALTH_BAR_OFFSET_Y = 48;
@@ -32,12 +45,14 @@ const SCOREBOARD_FONT = '16px sans-serif';
 const SCOREBOARD_COLOR = '#ffffff';
 
 let nextBulletId = 0;
+let nextSpawnIndex = 0;
 let roundPauseRemainingSeconds = 0;
 
 export function initCombat(gameState: GameState): void {
   gameState.bullets = [];
-  roundPauseRemainingSeconds = 0;
   nextBulletId = 0;
+  nextSpawnIndex = 0;
+  roundPauseRemainingSeconds = 0;
 }
 
 export function updateCombat(gameState: GameState, deltaSeconds: number): void {
@@ -46,145 +61,152 @@ export function updateCombat(gameState: GameState, deltaSeconds: number): void {
     updateRoundPause(gameState, deltaSeconds);
     return;
   }
-  updateRespawns(gameState, deltaSeconds);
-  updatePlayersCombat(gameState, deltaSeconds);
+  for (const player of Object.values(gameState.players)) {
+    updatePlayer(gameState, player, deltaSeconds);
+  }
   updateBullets(gameState, deltaSeconds);
 }
 
 export function renderCombat(context: CanvasRenderingContext2D, gameState: GameState): void {
-  drawBullets(context, gameState);
   for (const player of Object.values(gameState.players)) {
-    if (player.respawnSeconds > 0) continue;
+    if (player.health <= 0) continue;
     drawPlayerBody(context, player);
+    drawShieldRing(context, player);
     drawAimLine(context, player);
     drawPlayerName(context, player);
     drawHealthBar(context, player);
+  }
+  for (const bullet of gameState.bullets) {
+    drawBullet(context, bullet);
   }
   drawScoreboard(context, gameState);
   drawWinner(context, gameState);
 }
 
-function updatePlayersCombat(gameState: GameState, deltaSeconds: number): void {
-  for (const player of Object.values(gameState.players)) {
-    updatePlayerCooldown(player, deltaSeconds);
-    tryShoot(gameState, player);
+function updatePlayer(gameState: GameState, player: Player, deltaSeconds: number): void {
+  player.shootCooldownSeconds = Math.max(player.shootCooldownSeconds - deltaSeconds, 0);
+  if (player.health <= 0) {
+    updateRespawn(player, deltaSeconds);
+    return;
   }
+  if (canShoot(player)) fireBullet(gameState, player);
 }
 
-function updatePlayerCooldown(player: Player, deltaSeconds: number): void {
-  if (player.shootCooldownSeconds <= 0) return;
-  player.shootCooldownSeconds = Math.max(0, player.shootCooldownSeconds - deltaSeconds);
+function canShoot(player: Player): boolean {
+  return player.input.isShooting && player.shootCooldownSeconds === 0;
 }
 
-function tryShoot(gameState: GameState, player: Player): void {
-  if (player.respawnSeconds > 0) return;
-  if (!player.input.isShooting) return;
-  if (player.shootCooldownSeconds > 0) return;
-  gameState.bullets.push(createBullet(player));
-  player.shootCooldownSeconds = SHOOT_COOLDOWN_SECONDS;
+function getShootCooldownSeconds(player: Player): number {
+  if (player.activePowerUp === 'RAPID_FIRE') return RAPID_FIRE_COOLDOWN_SECONDS;
+  return BASE_SHOOT_COOLDOWN_SECONDS;
 }
 
-function createBullet(player: Player): Bullet {
+function fireBullet(gameState: GameState, player: Player): void {
   const angle = player.input.aimAngle;
-  const startDistance = PLAYER_RADIUS + BULLET_RADIUS;
-  const id = BULLET_ID_PREFIX + String(nextBulletId);
-  nextBulletId += 1;
-  return {
-    id,
+  const directionX = Math.cos(angle);
+  const directionY = Math.sin(angle);
+  const spawnDistance = PLAYER_RADIUS + BULLET_RADIUS;
+  gameState.bullets.push({
+    id: `bullet-${nextBulletId}`,
     ownerId: player.id,
-    x: player.x + Math.cos(angle) * startDistance,
-    y: player.y + Math.sin(angle) * startDistance,
-    velocityX: Math.cos(angle) * BULLET_SPEED,
-    velocityY: Math.sin(angle) * BULLET_SPEED,
+    x: player.x + directionX * spawnDistance,
+    y: player.y + directionY * spawnDistance,
+    velocityX: directionX * BULLET_SPEED_PIXELS_PER_SECOND,
+    velocityY: directionY * BULLET_SPEED_PIXELS_PER_SECOND,
     radius: BULLET_RADIUS,
     damage: BULLET_DAMAGE,
-  };
+  });
+  nextBulletId += 1;
+  player.shootCooldownSeconds = getShootCooldownSeconds(player);
+}
+
+function updateRespawn(player: Player, deltaSeconds: number): void {
+  player.respawnSeconds = Math.max(player.respawnSeconds - deltaSeconds, 0);
+  if (player.respawnSeconds > 0) return;
+  const spawnPoint = getSpawnPoint();
+  player.x = spawnPoint.x;
+  player.y = spawnPoint.y;
+  player.health = PLAYER_MAX_HEALTH;
+}
+
+function getSpawnPoint(): (typeof PLAYER_SPAWN_POINTS)[number] {
+  const spawnPoint = PLAYER_SPAWN_POINTS[nextSpawnIndex % PLAYER_SPAWN_POINTS.length];
+  nextSpawnIndex += 1;
+  return spawnPoint;
 }
 
 function updateBullets(gameState: GameState, deltaSeconds: number): void {
+  const survivingBullets: Bullet[] = [];
   for (const bullet of gameState.bullets) {
-    bullet.x += bullet.velocityX * deltaSeconds;
-    bullet.y += bullet.velocityY * deltaSeconds;
-  }
-  handleBulletHits(gameState);
-  gameState.bullets = gameState.bullets.filter((bullet) => isBulletInsideArena(bullet));
-}
-
-function isBulletInsideArena(bullet: Bullet): boolean {
-  if (bullet.x < -bullet.radius) return false;
-  if (bullet.y < -bullet.radius) return false;
-  if (bullet.x > ARENA_WIDTH + bullet.radius) return false;
-  if (bullet.y > ARENA_HEIGHT + bullet.radius) return false;
-  return true;
-}
-
-function handleBulletHits(gameState: GameState): void {
-  const remainingBullets: Bullet[] = [];
-  for (const bullet of gameState.bullets) {
-    const hitPlayer = findHitPlayer(gameState, bullet);
-    if (!hitPlayer) {
-      remainingBullets.push(bullet);
+    moveBullet(bullet, deltaSeconds);
+    if (isBulletOutsideArena(bullet)) continue;
+    if (collidesWithObstacle(bullet, gameState.obstacles)) continue;
+    const target = findHitPlayer(bullet, gameState.players);
+    if (target === null) {
+      survivingBullets.push(bullet);
       continue;
     }
-    applyBulletHit(gameState, bullet, hitPlayer);
+    damagePlayer(gameState, bullet, target);
   }
-  gameState.bullets = remainingBullets;
+  gameState.bullets = survivingBullets;
 }
 
-function findHitPlayer(gameState: GameState, bullet: Bullet): Player | null {
-  for (const player of Object.values(gameState.players)) {
-    if (player.id === bullet.ownerId) continue;
-    if (player.respawnSeconds > 0) continue;
+function moveBullet(bullet: Bullet, deltaSeconds: number): void {
+  bullet.x += bullet.velocityX * deltaSeconds;
+  bullet.y += bullet.velocityY * deltaSeconds;
+}
+
+function isBulletOutsideArena(bullet: Bullet): boolean {
+  const isLeft = bullet.x + bullet.radius < 0;
+  const isRight = bullet.x - bullet.radius > ARENA_WIDTH;
+  const isTop = bullet.y + bullet.radius < 0;
+  const isBottom = bullet.y - bullet.radius > ARENA_HEIGHT;
+  return isLeft || isRight || isTop || isBottom;
+}
+
+function collidesWithObstacle(bullet: Bullet, obstacles: Obstacle[]): boolean {
+  for (const obstacle of obstacles) {
+    if (isBulletTouchingObstacle(bullet, obstacle)) return true;
+  }
+  return false;
+}
+
+function isBulletTouchingObstacle(bullet: Bullet, obstacle: Obstacle): boolean {
+  const closestX = Math.min(Math.max(bullet.x, obstacle.x), obstacle.x + obstacle.width);
+  const closestY = Math.min(Math.max(bullet.y, obstacle.y), obstacle.y + obstacle.height);
+  const deltaX = bullet.x - closestX;
+  const deltaY = bullet.y - closestY;
+  return deltaX * deltaX + deltaY * deltaY <= bullet.radius * bullet.radius;
+}
+
+function findHitPlayer(bullet: Bullet, players: Record<string, Player>): Player | null {
+  for (const player of Object.values(players)) {
     if (isBulletHittingPlayer(bullet, player)) return player;
   }
   return null;
 }
 
 function isBulletHittingPlayer(bullet: Bullet, player: Player): boolean {
-  const distance = Math.hypot(bullet.x - player.x, bullet.y - player.y);
-  return distance <= bullet.radius + PLAYER_RADIUS;
+  if (player.health <= 0) return false;
+  if (player.id === bullet.ownerId) return false;
+  const deltaX = bullet.x - player.x;
+  const deltaY = bullet.y - player.y;
+  const hitDistance = bullet.radius + PLAYER_RADIUS;
+  return deltaX * deltaX + deltaY * deltaY <= hitDistance * hitDistance;
 }
 
-function applyBulletHit(gameState: GameState, bullet: Bullet, player: Player): void {
-  player.health = Math.max(0, player.health - bullet.damage);
-  if (player.health > 0) return;
-  player.respawnSeconds = RESPAWN_SECONDS;
-  awardPointToOwner(gameState, bullet.ownerId);
+function damagePlayer(gameState: GameState, bullet: Bullet, target: Player): void {
+  const damageMultiplier = getDamageMultiplier(target);
+  target.health = Math.max(target.health - bullet.damage * damageMultiplier, 0);
+  if (target.health > 0) return;
+  target.respawnSeconds = RESPAWN_SECONDS;
+  if (!Object.hasOwn(gameState.players, bullet.ownerId)) return;
+  gameState.players[bullet.ownerId].score += 1;
 }
 
-function awardPointToOwner(gameState: GameState, ownerId: string): void {
-  const owner = gameState.players[ownerId];
-  if (!owner) return;
-  owner.score += 1;
-}
-
-function updateRespawns(gameState: GameState, deltaSeconds: number): void {
-  for (const player of Object.values(gameState.players)) {
-    if (player.respawnSeconds <= 0) continue;
-    player.respawnSeconds = Math.max(0, player.respawnSeconds - deltaSeconds);
-    if (player.respawnSeconds === 0) respawnPlayer(player);
-  }
-}
-
-function respawnPlayer(player: Player): void {
-  const spawnPoint = getSpawnPoint(player.id);
-  player.x = spawnPoint.x;
-  player.y = spawnPoint.y;
-  player.health = PLAYER_MAX_HEALTH;
-  player.shootCooldownSeconds = 0;
-}
-
-function getSpawnPoint(playerId: string): { x: number; y: number } {
-  const index = getSpawnIndex(playerId);
-  return PLAYER_SPAWN_POINTS[index];
-}
-
-function getSpawnIndex(playerId: string): number {
-  let total = 0;
-  for (let index = 0; index < playerId.length; index += 1) {
-    total += playerId.charCodeAt(index);
-  }
-  return total % PLAYER_SPAWN_POINTS.length;
+function getDamageMultiplier(target: Player): number {
+  if (target.activePowerUp === 'SHIELD') return SHIELD_DAMAGE_MULTIPLIER;
+  return FULL_DAMAGE_MULTIPLIER;
 }
 
 function getWinner(gameState: GameState): Player | null {
@@ -218,20 +240,20 @@ function resetPlayerForRound(player: Player, index: number): void {
   player.shootCooldownSeconds = 0;
 }
 
-function drawBullets(context: CanvasRenderingContext2D, gameState: GameState): void {
-  context.fillStyle = BULLET_COLOR;
-  for (const bullet of gameState.bullets) {
-    context.beginPath();
-    context.arc(bullet.x, bullet.y, bullet.radius, 0, FULL_CIRCLE_RADIANS);
-    context.fill();
-  }
-}
-
 function drawPlayerBody(context: CanvasRenderingContext2D, player: Player): void {
   context.fillStyle = player.color;
   context.beginPath();
   context.arc(player.x, player.y, PLAYER_RADIUS, 0, FULL_CIRCLE_RADIANS);
   context.fill();
+}
+
+function drawShieldRing(context: CanvasRenderingContext2D, player: Player): void {
+  if (player.activePowerUp !== 'SHIELD') return;
+  context.strokeStyle = SHIELD_RING_COLOR;
+  context.lineWidth = SHIELD_RING_WIDTH;
+  context.beginPath();
+  context.arc(player.x, player.y, PLAYER_RADIUS + SHIELD_RING_OFFSET, 0, FULL_CIRCLE_RADIANS);
+  context.stroke();
 }
 
 function drawAimLine(context: CanvasRenderingContext2D, player: Player): void {
@@ -284,4 +306,14 @@ function drawWinner(context: CanvasRenderingContext2D, gameState: GameState): vo
   context.font = WINNER_FONT;
   context.textAlign = 'center';
   context.fillText('Vince ' + winner.name, ARENA_WIDTH / 2, WINNER_TEXT_Y);
+}
+
+function drawBullet(context: CanvasRenderingContext2D, bullet: Bullet): void {
+  const angle = Math.atan2(bullet.velocityY, bullet.velocityX);
+  context.save();
+  context.translate(bullet.x, bullet.y);
+  context.rotate(angle);
+  context.fillStyle = BULLET_COLOR;
+  context.fillRect(-BULLET_LENGTH / 2, -BULLET_WIDTH / 2, BULLET_LENGTH, BULLET_WIDTH);
+  context.restore();
 }
