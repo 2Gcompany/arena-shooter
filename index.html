@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Arena Shooter</title>
+  </head>
+  <body>
+    <main id="lobbyPanel" class="lobby">
+      <h1>Arena Shooter</h1>
+
+      <div class="field">
+        <label for="playerNameInput">Il tuo nome</label>
+        <input id="playerNameInput" type="text" autocomplete="off" />
+      </div>
+
+      <section class="lobby-section" aria-labelledby="createRoomTitle">
+        <h2 id="createRoomTitle">Nuova stanza</h2>
+        <button id="createRoomButton" type="button">Crea Stanza</button>
+        <div id="roomCodeBox" class="room-code-box" hidden>
+          <span>Codice stanza: <strong id="roomCodeText" class="room-code"></strong></span>
+          <button id="copyRoomCodeButton" type="button">Copia</button>
+        </div>
+      </section>
+
+      <section class="lobby-section" aria-labelledby="joinRoomTitle">
+        <h2 id="joinRoomTitle">Entra in una stanza</h2>
+        <div class="field">
+          <label for="roomCodeInput">Codice stanza</label>
+          <input id="roomCodeInput" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" />
+        </div>
+        <button id="joinRoomButton" type="button">Entra nella Stanza</button>
+      </section>
+
+      <section class="lobby-section" aria-labelledby="playerListTitle">
+        <h2 id="playerListTitle">Giocatori connessi</h2>
+        <ul id="playerList" class="player-list"></ul>
+        <button id="startGameButton" type="button" hidden>Avvia Partita</button>
+      </section>
+
+      <p id="statusLine" class="status-line" aria-live="polite"></p>
+    </main>
+
+    <canvas id="gameCanvas" hidden></canvas>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
