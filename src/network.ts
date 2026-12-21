@@ -3,6 +3,9 @@ import type { DataConnection } from 'peerjs';
 import { DEFAULT_SKIN, SKIN_OPTIONS, getSkinImageUrl, isPlayerSkin } from './skins';
 import type { SkinOption } from './skins';
 import { createInitialGameState, createPlayer } from './state';
+import { setLocalWeapon } from './input';
+import { DEFAULT_WEAPON, WEAPON_OPTIONS, getWeaponOption, isWeaponId } from './weapons';
+import type { WeaponOption } from './weapons';
 import { MAX_PLAYERS, PLAYER_SPAWN_POINTS } from './types';
 import type {
   GameState,
@@ -12,6 +15,7 @@ import type {
   PlayerInput,
   PlayerSkin,
   Position,
+  WeaponId,
 } from './types';
 
 type ConnectionStatus = 'IDLE' | 'CONNECTING' | 'CONNECTED';
@@ -29,6 +33,7 @@ const RECONNECT_DELAY_MS = 3000;
 const PLAYER_NAME_MAX_LENGTH = 16;
 const FALLBACK_PLAYER_NAME = 'Giocatore';
 const SKIN_INPUT_NAME = 'playerSkin';
+const WEAPON_INPUT_NAME = 'playerWeapon';
 const PLAYER_COLORS: readonly string[] = ['#ff5252', '#448aff', '#69f0ae', '#ffd740', '#e040fb', '#ff9100'];
 const BOOLEAN_INPUT_FIELDS: readonly string[] = ['up', 'down', 'left', 'right', 'isShooting'];
 const GAME_PHASES: readonly string[] = ['LOBBY', 'PLAYING'];
@@ -61,6 +66,7 @@ const STATUS_COPY_FAILED = 'Copia non riuscita. Seleziona il codice a mano.';
 const lobbyPanel = requireElement('lobbyPanel', HTMLElement);
 const playerNameInput = requireElement('playerNameInput', HTMLInputElement);
 const skinPicker = requireElement('skinPicker', HTMLElement);
+const weaponPicker = requireElement('weaponPicker', HTMLElement);
 const createRoomButton = requireElement('createRoomButton', HTMLButtonElement);
 const roomCodeBox = requireElement('roomCodeBox', HTMLElement);
 const roomCodeText = requireElement('roomCodeText', HTMLElement);
@@ -86,12 +92,15 @@ let inputIntervalId: number | null = null;
 let connectionTimeoutId: number | null = null;
 const hostConnections = new Map<string, DataConnection>();
 const skinInputs: HTMLInputElement[] = [];
+const weaponInputs: HTMLInputElement[] = [];
 
 export function initNetwork(initialGameState: GameState, onGameStart: () => void): void {
   gameState = initialGameState;
   onMatchStart = onGameStart;
   playerNameInput.maxLength = PLAYER_NAME_MAX_LENGTH;
   populateSkinPicker();
+  populateWeaponPicker();
+  setLocalWeapon(getSelectedWeapon());
   createRoomButton.addEventListener('click', handleCreateRoom);
   joinRoomButton.addEventListener('click', handleJoinRoom);
   startGameButton.addEventListener('click', startMatch);
@@ -149,7 +158,7 @@ function isJoinRejectionReason(value: unknown): value is JoinRejectionReason {
 function isNetworkMessage(value: unknown): value is NetworkMessage {
   if (!isRecord(value)) return false;
   if (value.type === 'PLAYER_JOINED') {
-    return typeof value.playerName === 'string' && isPlayerSkin(value.skin);
+    return typeof value.playerName === 'string' && isPlayerSkin(value.skin) && isWeaponId(value.weapon);
   }
   if (value.type === 'PLAYER_INPUT') return isPlayerInput(value.input);
   if (value.type === 'STATE_SYNC' || value.type === 'GAME_START') return isGameState(value.state);
@@ -158,13 +167,7 @@ function isNetworkMessage(value: unknown): value is NetworkMessage {
 }
 
 function copyInput(input: PlayerInput): PlayerInput {
-  const weapon =
-    input.weapon === 'RIFLE' ||
-    input.weapon === 'SHOTGUN' ||
-    input.weapon === 'PLASMA' ||
-    input.weapon === 'SNIPER'
-      ? input.weapon
-      : 'PISTOL';
+  const weapon = isWeaponId(input.weapon) ? input.weapon : DEFAULT_WEAPON;
   return {
     up: input.up,
     down: input.down,
@@ -293,7 +296,7 @@ function handleHostPeerOpen(hostPeer: Peer, code: string): void {
   clearConnectionTimeout();
   localPlayerId = hostPeer.id;
   roomCode = code;
-  registerPlayer(hostPeer.id, playerNameInput.value, getSelectedSkin());
+  registerPlayer(hostPeer.id, playerNameInput.value, getSelectedSkin(), getSelectedWeapon());
   setConnectionStatus('CONNECTED');
   showRoomCode(code);
   renderPlayerList();
@@ -314,18 +317,18 @@ function handleIncomingConnection(hostPeer: Peer, connection: DataConnection): v
 
 function handleHostData(hostPeer: Peer, connection: DataConnection, data: unknown): void {
   if (hostPeer !== peer || !isNetworkMessage(data)) return;
-  if (data.type === 'PLAYER_JOINED') handlePlayerJoined(connection, data.playerName, data.skin);
+  if (data.type === 'PLAYER_JOINED') handlePlayerJoined(connection, data.playerName, data.skin, data.weapon);
   if (data.type === 'PLAYER_INPUT') applyPlayerInput(connection.peer, data.input);
 }
 
-function handlePlayerJoined(connection: DataConnection, playerName: string, skin: PlayerSkin): void {
+function handlePlayerJoined(connection: DataConnection, playerName: string, skin: PlayerSkin, weapon: WeaponId): void {
   if (getPlayer(connection.peer)) return;
   const rejection = findRejectionReason();
   if (rejection) {
     rejectConnection(connection, rejection);
     return;
   }
-  registerPlayer(connection.peer, playerName, skin);
+  registerPlayer(connection.peer, playerName, skin, weapon);
   broadcastState();
   renderPlayerList();
 }
@@ -355,10 +358,11 @@ function handleHostConnectionClose(hostPeer: Peer, connection: DataConnection): 
   renderPlayerList();
 }
 
-function registerPlayer(playerId: string, typedName: string, skin: PlayerSkin): void {
+function registerPlayer(playerId: string, typedName: string, skin: PlayerSkin, weapon: WeaponId): void {
   const name = sanitizePlayerName(typedName);
   const player = createPlayer(playerId, name, findFreeColor(), findFreeSpawnPoint());
   player.skin = skin;
+  player.input.weapon = weapon;
   gameState.players[playerId] = player;
 }
 
@@ -442,6 +446,7 @@ function handleClientConnectionOpen(clientPeer: Peer, connection: DataConnection
     type: 'PLAYER_JOINED',
     playerName: playerNameInput.value,
     skin: getSelectedSkin(),
+    weapon: getSelectedWeapon(),
   });
 }
 
@@ -498,6 +503,7 @@ function refreshLobbyControls(): void {
   playerNameInput.disabled = !isIdle;
   roomCodeInput.disabled = !isIdle;
   for (const input of skinInputs) input.disabled = !isIdle;
+  for (const input of weaponInputs) input.disabled = !isIdle;
   startGameButton.hidden = !isHost() || gameState.phase !== 'LOBBY';
 }
 
@@ -521,6 +527,40 @@ function createSkinOption(option: SkinOption): HTMLLabelElement {
   label.append(input, image, text);
   skinInputs.push(input);
   return label;
+}
+
+function populateWeaponPicker(): void {
+  weaponPicker.replaceChildren(...WEAPON_OPTIONS.map(createWeaponOption));
+}
+
+function createWeaponOption(option: WeaponOption): HTMLLabelElement {
+  const label = document.createElement('label');
+  const input = document.createElement('input');
+  const details = document.createElement('span');
+  const name = document.createElement('strong');
+  const description = document.createElement('span');
+  input.type = 'radio';
+  input.name = WEAPON_INPUT_NAME;
+  input.value = option.id;
+  input.checked = option.id === DEFAULT_WEAPON;
+  input.addEventListener('change', handleWeaponChange);
+  name.textContent = option.label;
+  description.textContent = option.description;
+  details.className = 'weapon-details';
+  details.append(name, description);
+  label.className = 'weapon-option';
+  label.append(input, details);
+  weaponInputs.push(input);
+  return label;
+}
+
+function handleWeaponChange(): void {
+  setLocalWeapon(getSelectedWeapon());
+}
+
+function getSelectedWeapon(): WeaponId {
+  const selectedValue = weaponInputs.find((input) => input.checked)?.value;
+  return isWeaponId(selectedValue) ? selectedValue : DEFAULT_WEAPON;
 }
 
 function getSelectedSkin(): PlayerSkin {
@@ -561,7 +601,7 @@ function createPlayerListItem(player: Player): HTMLLIElement {
   skin.className = 'skin-preview';
   skin.src = getSkinImageUrl(player.skin);
   skin.alt = '';
-  name.textContent = player.name;
+  name.textContent = `${player.name} · ${getWeaponOption(player.input.weapon).label}`;
   item.append(skin, name);
   return item;
 }

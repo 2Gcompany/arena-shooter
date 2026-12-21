@@ -91,7 +91,7 @@ export interface GameState {
 export type JoinRejectionReason = 'ROOM_FULL' | 'GAME_ALREADY_STARTED';
 
 export type NetworkMessage =
-  | { type: 'PLAYER_JOINED'; playerName: string; skin: PlayerSkin }
+  | { type: 'PLAYER_JOINED'; playerName: string; skin: PlayerSkin; weapon: WeaponId }
   | { type: 'PLAYER_INPUT'; input: PlayerInput }
   | { type: 'STATE_SYNC'; state: GameState }
   | { type: 'GAME_START'; state: GameState }
