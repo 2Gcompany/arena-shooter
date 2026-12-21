@@ -31,6 +31,13 @@
   --font-weight-bold: 700;
   --font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --swatch-color: var(--color-text-muted);
+  --color-accent-glow: #b56bff;
+  --color-background-glow: #1f2d55;
+  --color-selected-glow: rgba(79, 140, 255, 0.45);
+  --weapon-picker-columns: 1;
+  --card-lift: -2px;
+  --transition-speed: 0.18s;
+  --heading-gradient: linear-gradient(90deg, var(--color-accent), var(--color-accent-glow));
 }
 
 [hidden] {
@@ -47,7 +54,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--color-background);
+  background: radial-gradient(circle at 50% 0%, var(--color-background-glow), var(--color-background) 65%);
   color: var(--color-text);
   font-family: var(--font-family);
 }
@@ -68,6 +75,10 @@ h2 {
 
 h1 {
   font-size: var(--heading-size);
+  background: var(--heading-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
 h2 {
@@ -170,7 +181,14 @@ input:disabled {
   gap: var(--space-small);
 }
 
-.skin-option {
+.weapon-picker {
+  display: grid;
+  grid-template-columns: repeat(var(--weapon-picker-columns), minmax(0, 1fr));
+  gap: var(--space-small);
+}
+
+.skin-option,
+.weapon-option {
   display: flex;
   align-items: center;
   gap: var(--space-small);
@@ -180,24 +198,50 @@ input:disabled {
   border-radius: var(--radius);
   color: var(--color-text);
   cursor: pointer;
+  transition: transform var(--transition-speed), border-color var(--transition-speed), box-shadow var(--transition-speed);
 }
 
-.skin-option:has(input:checked) {
+.skin-option:hover:not(:has(input:disabled)),
+.weapon-option:hover:not(:has(input:disabled)) {
+  transform: translateY(var(--card-lift));
+  border-color: var(--color-accent-hover);
+}
+
+.skin-option:has(input:checked),
+.weapon-option:has(input:checked) {
   border-color: var(--color-accent);
+  box-shadow: 0 0 0 var(--border-width) var(--color-accent), 0 0 18px var(--color-selected-glow);
 }
 
-.skin-option:has(input:disabled) {
+.skin-option:has(input:disabled),
+.weapon-option:has(input:disabled) {
   color: var(--color-disabled-text);
   cursor: not-allowed;
 }
 
-.skin-option input {
+.skin-option input,
+.weapon-option input {
   accent-color: var(--color-accent);
 }
 
 .skin-option img {
   width: var(--skin-image-size);
   height: var(--skin-image-size);
+}
+
+.weapon-details {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.weapon-details strong {
+  color: var(--color-text);
+}
+
+.weapon-details span {
+  color: var(--color-text-muted);
+  font-size: 0.85rem;
 }
 
 .skin-preview {

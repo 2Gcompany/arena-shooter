@@ -40,6 +40,10 @@ export function bindInputEvents(
   window.addEventListener('blur', () => releaseAllInputs(onInputReleased));
 }
 
+export function setLocalWeapon(weapon: WeaponId): void {
+  localInput.weapon = weapon;
+}
+
 export function readLocalInput(localPlayer: Player | null): PlayerInput {
   if (localPlayer) {
     localInput.aimAngle = Math.atan2(mousePosition.y - localPlayer.y, mousePosition.x - localPlayer.x);
